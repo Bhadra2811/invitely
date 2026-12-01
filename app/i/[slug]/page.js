@@ -2,7 +2,7 @@ import { notFound } from 'next/navigation';
 import InvitationView from '@/components/InvitationView';
 import { getInvitation, listWishes } from '@/lib/store';
 import { displayNames, fmtDate, safeUrl } from '@/lib/format';
-import { THEMES } from '@/lib/defaults';
+import { resolveColors } from '@/lib/defaults';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,8 +25,7 @@ export async function generateMetadata({ params }) {
 export async function generateViewport({ params }) {
   const { slug } = await params;
   const row = await getInvitation(slug);
-  const t = THEMES[row?.data?.theme] || THEMES.ivory;
-  return { themeColor: t.bg };
+  return { themeColor: resolveColors(row?.data || {}).bg };
 }
 
 export default async function InvitationPage({ params }) {

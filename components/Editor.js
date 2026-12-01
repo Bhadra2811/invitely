@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import InvitationView from '@/components/InvitationView';
-import { THEMES, EVENT_TYPES, SITE_NAME, BLESSING_PRESETS } from '@/lib/defaults';
+import { THEMES, EVENT_TYPES, SITE_NAME, BLESSING_PRESETS, SCRIPT_FONTS, BODY_FONTS, COLOR_FIELDS, resolveColors } from '@/lib/defaults';
 import { displayNames, fmtDate } from '@/lib/format';
 import { inviteUrl } from '@/lib/urls';
 
@@ -320,11 +320,46 @@ export default function Editor({ slug, token, initial, ownerEmail = '' }) {
                 </p>
               </div>
 
-              <Section title="🎨 Theme" defaultOpen>
-                <div className="ed-themes">
+              <Section title="🎨 Colours" defaultOpen>
+                <span className="ed-label">Start from a palette</span>
+                <div className="ed-palettes">
                   {Object.entries(THEMES).map(([key, th]) => (
-                    <button key={key} className={`ed-theme ${data.theme === key ? 'on' : ''}`} onClick={() => set('theme', key)} style={{ background: th.bg, color: th.text, borderColor: data.theme === key ? th.accent : 'transparent' }}>
-                      <span className="ed-swatch" style={{ background: th.accent }} />{th.name}
+                    <button key={key} className="ed-palette" onClick={() => setData((d) => ({ ...d, theme: key, colors: null }))} title={`Use ${th.name}`}>
+                      <i style={{ background: th.bg }} /><i style={{ background: th.accent }} /><i style={{ background: th.text }} />{th.name}
+                    </button>
+                  ))}
+                </div>
+                <span className="ed-label" style={{ marginTop: 6 }}>Pick each colour</span>
+                <div className="ed-colors">
+                  {COLOR_FIELDS.map(([k, label]) => {
+                    const val = resolveColors(data)[k];
+                    const setColor = (v) => setData((d) => ({ ...d, colors: { ...(d.colors || {}), ...(() => { const c = resolveColors(d); return { bg: c.bg, card: c.card, text: c.text, muted: c.muted, accent: c.accent }; })(), [k]: v } }));
+                    return (
+                      <label key={k} className="ed-color">
+                        <input type="color" value={val} onChange={(e) => setColor(e.target.value)} />
+                        <span>{label}</span>
+                        <input type="text" value={val} maxLength={7} onChange={(e) => { const v = e.target.value.trim(); if (/^#[0-9a-fA-F]{6}$/.test(v)) setColor(v.toLowerCase()); }} />
+                      </label>
+                    );
+                  })}
+                </div>
+                {data.colors && <button className="linkbtn" onClick={() => set('colors', null)}>Reset to palette colours</button>}
+              </Section>
+
+              <Section title="🔤 Fonts" defaultOpen>
+                <span className="ed-label">Names & headings</span>
+                <div className="ed-fontpick">
+                  {SCRIPT_FONTS.map((f) => (
+                    <button key={f.id} className={(data.fontScript || 'greatvibes') === f.id ? 'on' : ''} onClick={() => set('fontScript', f.id)} style={{ fontFamily: f.css }}>
+                      {(data.person1 || 'Astin').slice(0, 10)}<small>{f.label}</small>
+                    </button>
+                  ))}
+                </div>
+                <span className="ed-label" style={{ marginTop: 6 }}>Text</span>
+                <div className="ed-fontpick">
+                  {BODY_FONTS.map((f) => (
+                    <button key={f.id} className={(data.fontBody || 'cormorant') === f.id ? 'on' : ''} onClick={() => set('fontBody', f.id)} style={{ fontFamily: f.css, fontSize: 16 }}>
+                      Join us<small>{f.label}</small>
                     </button>
                   ))}
                 </div>
@@ -333,7 +368,7 @@ export default function Editor({ slug, token, initial, ownerEmail = '' }) {
               <Section title="💑 Names & message" defaultOpen>
                 <Field label="Occasion">
                   <select value={data.eventType} onChange={(e) => set('eventType', e.target.value)}>
-                    {EVENT_TYPES.map((x) => <option key={x}>{x}</option>)}
+                    {[...EVENT_TYPES, ...(EVENT_TYPES.includes(data.eventType) ? [] : [data.eventType])].map((x) => <option key={x}>{x}</option>)}
                   </select>
                 </Field>
                 <div className="ed-row">
@@ -355,6 +390,15 @@ export default function Editor({ slug, token, initial, ownerEmail = '' }) {
               <Section title="🖼 Cover photo">
                 <PhotoPicker value={data.coverPhoto} busy={busy === 'cover'} label="Upload cover photo"
                   onUpload={(f) => uploadTo('cover', f, (u) => set('coverPhoto', u))} onClear={() => set('coverPhoto', '')} />
+                {data.coverPhoto && (
+                  <Field label="Keep this part of the photo in view" hint="Use “Top” if heads are being cut off.">
+                    <div className="ed-seg">
+                      {[['top', 'Top'], ['center', 'Middle'], ['bottom', 'Bottom']].map(([v, l]) => (
+                        <button key={v} type="button" className={(data.coverPosition || 'center') === v ? 'on' : ''} onClick={() => set('coverPosition', v)}>{l}</button>
+                      ))}
+                    </div>
+                  </Field>
+                )}
               </Section>
 
               <Section title="🕊 Blessing & verse">
@@ -418,7 +462,7 @@ export default function Editor({ slug, token, initial, ownerEmail = '' }) {
                         <button className="linkbtn danger" onClick={() => ev.remove(i)}>Remove</button>
                       </span>
                     </div>
-                    <Field label="Title"><input value={e.title} onChange={(x) => ev.set(i, 'title', x.target.value)} placeholder="Nikah Ceremony" /></Field>
+                    <Field label="Title"><input value={e.title} onChange={(x) => ev.set(i, 'title', x.target.value)} placeholder="Wedding Ceremony" /></Field>
                     <div className="ed-row">
                       <Field label="Date"><input type="date" value={e.date || ''} onChange={(x) => ev.set(i, 'date', x.target.value)} /></Field>
                       <Field label="Time"><input type="time" value={e.time || ''} onChange={(x) => ev.set(i, 'time', x.target.value)} /></Field>

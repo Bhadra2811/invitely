@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { THEMES, SITE_NAME, withDefaults } from '@/lib/defaults';
+import { SITE_NAME, withDefaults, resolveColors, fontCss } from '@/lib/defaults';
 import { fmtDate, fmtShortDate, fmtTime, targetDate, safeUrl, mapLink, mapEmbed, gcalLink, waLink, displayNames } from '@/lib/format';
 
 function Ornament() {
@@ -209,7 +209,8 @@ const PETALS = [8, 22, 37, 51, 64, 78, 90, 15, 44, 70];
 
 export default function InvitationView({ data: raw, slug = '', preview = false, initialWishes = [] }) {
   const data = useMemo(() => withDefaults(raw || {}), [raw]);
-  const t = THEMES[data.theme] || THEMES.ivory;
+  const t = resolveColors(data);
+  const fonts = fontCss(data);
   const [opened, setOpened] = useState(preview);
   const [overlayGone, setOverlayGone] = useState(preview);
   const [playing, setPlaying] = useState(false);
@@ -239,7 +240,7 @@ export default function InvitationView({ data: raw, slug = '', preview = false, 
     data.wishesEnabled && ['wishes', 'Wishes'],
   ].filter(Boolean);
 
-  const style = { '--bg': t.bg, '--card': t.card, '--text': t.text, '--muted': t.muted, '--accent': t.accent, '--soft': t.soft };
+  const style = { '--bg': t.bg, '--card': t.card, '--text': t.text, '--muted': t.muted, '--accent': t.accent, '--soft': t.soft, '--on-accent': t.onAccent, '--script': fonts.script, '--serif': fonts.body };
 
   useEffect(() => {
     const root = rootRef.current;
@@ -313,7 +314,7 @@ export default function InvitationView({ data: raw, slug = '', preview = false, 
 
       {/* HERO */}
       <header data-sec="home" className={`inv-hero ${cover ? 'has-cover' : ''}`}>
-        {cover && <div className="inv-hero-img" style={{ backgroundImage: `url("${cover}")` }} />}
+        {cover && <div className="inv-hero-img" style={{ backgroundImage: `url("${cover}")`, backgroundPosition: `center ${data.coverPosition === 'top' ? '15%' : data.coverPosition === 'bottom' ? '85%' : '50%'}` }} />}
         <div className="inv-hero-shade" />
         {PETALS.map((left, i) => (
           <span key={i} className="inv-petal" style={{ left: `${left}%`, animationDelay: `${(i * 1.3) % 9}s`, animationDuration: `${9 + (i % 4) * 2}s` }} />
@@ -397,7 +398,7 @@ export default function InvitationView({ data: raw, slug = '', preview = false, 
       {gallery.length > 0 && (
         <section data-sec="gallery" className="inv-section reveal">
           <Title sub="Our beautiful memories">Gallery</Title>
-          <div className={`inv-gallery n${Math.min(gallery.length, 4)}`}>
+          <div className={`inv-gallery ${gallery.length === 1 ? 'one' : ''}`}>
             {gallery.map((src, i) => (
               <button key={src + i} className="inv-photo" onClick={() => setLightbox(i)} aria-label={`Open photo ${i + 1}`}>
                 <img src={src} alt="" loading="lazy" />
