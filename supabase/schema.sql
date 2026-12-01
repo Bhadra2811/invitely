@@ -45,3 +45,4 @@ on conflict (id) do nothing;
 
 -- Make the new tables visible to the API immediately
 notify pgrst, 'reload schema';
+
