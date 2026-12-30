@@ -539,3 +539,24 @@ video.inv-hero-backdrop, img.inv-hero-backdrop { position: absolute; inset: 0; w
 
 /* v9: portrait — wider cover shown a little larger (taller), slight trim at the sides */
 .inv-hero-media.whole.spread { transform: scale(1.25); transform-origin: center; }
+
+/* v10: occasion name style & size */
+.inv-eyebrow.size-S { font-size: 11px; }
+.inv-eyebrow.size-M { font-size: 13px; }
+.inv-eyebrow.size-L { font-size: 17px; }
+.inv-eyebrow.size-XL { font-size: 22px; letter-spacing: .3em; }
+.inv-eyebrow { white-space: nowrap; }
+.inv-hero-content { max-width: 100%; min-width: 0; }
+.inv-eyebrow.style-script, .inv-eyebrow.style-text { text-transform: none; letter-spacing: 0; opacity: 1; line-height: 1.1; margin-bottom: 6px; }
+.inv-eyebrow.style-script { font-family: var(--script); color: var(--accent); }
+.inv-eyebrow.style-text { font-family: var(--serif); font-style: italic; }
+.inv-hero.has-cover .inv-eyebrow.style-script { color: #fff; }
+.inv-eyebrow.style-script.size-S { font-size: clamp(24px, 7cqi, 30px); }
+.inv-eyebrow.style-script.size-M { font-size: clamp(32px, 10cqi, 46px); }
+.inv-eyebrow.style-script.size-L { font-size: clamp(42px, 13cqi, 64px); }
+.inv-eyebrow.style-script.size-XL { font-size: clamp(52px, 16cqi, 84px); }
+.inv-eyebrow.style-text.size-S { font-size: 18px; }
+.inv-eyebrow.style-text.size-M { font-size: 24px; }
+.inv-eyebrow.style-text.size-L { font-size: 32px; }
+.inv-eyebrow.style-text.size-XL { font-size: 42px; }
+.ed-seg.four { grid-template-columns: repeat(4, 1fr); }

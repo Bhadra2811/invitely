@@ -427,6 +427,21 @@ export default function Editor({ slug, token, initial, ownerEmail = '' }) {
                 <Field label="Name of the occasion (optional)" hint="Shown on the invitation instead of the type above — e.g. Chanthamcharthal, Mehendi, Haldi, Baptism.">
                   <input value={data.eventLabel || ''} maxLength={40} onChange={(e) => set('eventLabel', e.target.value)} placeholder={data.eventType} />
                 </Field>
+                <Field label="Occasion style">
+                  <div className="ed-seg">
+                    {[['caps', 'SMALL CAPS'], ['script', 'Script'], ['text', 'Text']].map(([v, l]) => (
+                      <button key={v} type="button" className={(data.eventLabelStyle || 'caps') === v ? 'on' : ''} onClick={() => set('eventLabelStyle', v)}
+                        style={v === 'script' ? { fontFamily: 'var(--f-greatvibes), cursive', fontSize: 18 } : v === 'caps' ? { letterSpacing: '.12em', fontSize: 11 } : undefined}>{l}</button>
+                    ))}
+                  </div>
+                </Field>
+                <Field label="Occasion size">
+                  <div className="ed-seg four">
+                    {['S', 'M', 'L', 'XL'].map((v) => (
+                      <button key={v} type="button" className={(data.eventLabelSize || 'M') === v ? 'on' : ''} onClick={() => set('eventLabelSize', v)}>{v}</button>
+                    ))}
+                  </div>
+                </Field>
                 <div className="ed-row">
                   <Field label="Name 1"><input value={data.person1} maxLength={40} onChange={(e) => set('person1', e.target.value)} /></Field>
                   <Field label="Name 2" hint="Empty for birthdays etc."><input value={data.person2} maxLength={40} onChange={(e) => set('person2', e.target.value)} /></Field>

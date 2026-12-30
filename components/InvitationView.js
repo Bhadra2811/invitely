@@ -285,6 +285,23 @@ export default function InvitationView({ data: raw, slug = '', preview = false, 
   const cover = photoL; // used for share previews etc.
   // Fit: 'auto' fills the screen when the shapes are close, otherwise shows the whole picture inside the frame
   const heroRef = useRef(null);
+  // Occasion name: shrink to fit the screen width if a long word would overflow
+  const eyebrowRef = useRef(null);
+  useEffect(() => {
+    const el = eyebrowRef.current; if (!el) return;
+    const fit = () => {
+      el.style.fontSize = '';
+      const hero = el.closest('.inv-hero');
+      const max = (hero ? hero.clientWidth : window.innerWidth) - 40;
+      let size = parseFloat(getComputedStyle(el).fontSize);
+      while (max > 0 && el.scrollWidth > max && size > 11) { size -= 1; el.style.fontSize = size + 'px'; }
+    };
+    fit();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(fit) : null;
+    ro?.observe(el.closest('.inv-hero') || el);
+    document.fonts?.ready?.then(fit).catch(() => {});
+    return () => ro?.disconnect();
+  }, [data.eventLabel, data.eventLabelStyle, data.eventLabelSize, data.fontScript, data.fontBody, data.eventType]);
   const [heroShape, setHeroShape] = useState(null);
   const [photoShape, setPhotoShape] = useState(null);
   const [videoShape, setVideoShape] = useState(null);
@@ -415,7 +432,7 @@ export default function InvitationView({ data: raw, slug = '', preview = false, 
         <div className="inv-hero-content">
           {data.opening && <p className="inv-opening">{data.opening}</p>}
           {data.openingTranslation && <p className="inv-opening-tr">{data.openingTranslation}</p>}
-          <p className="inv-eyebrow">{occasion}</p>
+          <p ref={eyebrowRef} className={`inv-eyebrow style-${data.eventLabelStyle || 'caps'} size-${data.eventLabelSize || 'M'}`}>{occasion}</p>
           <h1 className="inv-script inv-names">
             {data.person1}
             {data.person2 && <><span className="inv-amp">&amp;</span>{data.person2}</>}
