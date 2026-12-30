@@ -205,9 +205,60 @@ function Wishes({ slug, initial, preview }) {
   );
 }
 
+/** 'portrait' or 'landscape' — follows the device as it rotates. `forced` is used by the editor preview. */
+function useOrientation(forced) {
+  const [o, setO] = useState(forced || null);
+  useEffect(() => {
+    if (forced) { setO(forced); return; }
+    const mq = window.matchMedia('(orientation: portrait)');
+    const update = () => setO(mq.matches ? 'portrait' : 'landscape');
+    update();
+    mq.addEventListener ? mq.addEventListener('change', update) : mq.addListener(update);
+    return () => { mq.removeEventListener ? mq.removeEventListener('change', update) : mq.removeListener(update); };
+  }, [forced]);
+  return o;
+}
+
+/** Cover photo: picks the portrait or landscape version (CSS-only on live pages, so no flash) */
+function CoverPicture({ portrait, landscape, className, style, forced, onShape }) {
+  const onLoad = onShape ? (e) => { const i = e.currentTarget; if (i.naturalWidth) onShape(i.naturalWidth / i.naturalHeight); } : undefined;
+  if (forced) return <img className={className} style={style} src={forced === 'portrait' ? portrait : landscape} alt="" onLoad={onLoad} />;
+  if (portrait === landscape) return <img className={className} style={style} src={landscape} alt="" onLoad={onLoad} />;
+  return (
+    <picture>
+      <source media="(orientation: portrait)" srcSet={portrait} />
+      <img className={className} style={style} src={landscape} alt="" onLoad={onLoad} />
+    </picture>
+  );
+}
+
+/** Silent looping cover video. Muted is set in JS so iPhones allow autoplay. Swaps clip when the phone rotates. */
+function CoverVideo({ src, whole, position, onShape, backdrop = false, spread = false }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const v = ref.current; if (!v || !src) return;
+    v.muted = true; v.defaultMuted = true;
+    const p = v.play(); if (p && p.catch) p.catch(() => {});
+  }, [src]);
+  if (!src) return null;
+  return (
+    <video
+      ref={ref}
+      key={src}
+      className={backdrop ? 'inv-hero-backdrop' : `inv-hero-media ${whole ? 'whole' : 'fill'} ${spread ? 'spread' : ''}`}
+      src={src}
+      autoPlay muted loop playsInline preload="auto"
+      disablePictureInPicture
+      onLoadedMetadata={onShape ? (e) => { const v = e.currentTarget; if (v.videoWidth) onShape(v.videoWidth / v.videoHeight); } : undefined}
+      style={whole || backdrop ? undefined : { objectPosition: position }}
+      aria-hidden="true"
+    />
+  );
+}
+
 const PETALS = [8, 22, 37, 51, 64, 78, 90, 15, 44, 70];
 
-export default function InvitationView({ data: raw, slug = '', preview = false, initialWishes = [] }) {
+export default function InvitationView({ data: raw, slug = '', preview = false, initialWishes = [], previewOrientation = null }) {
   const data = useMemo(() => withDefaults(raw || {}), [raw]);
   const t = resolveColors(data);
   const fonts = fontCss(data);
@@ -221,7 +272,37 @@ export default function InvitationView({ data: raw, slug = '', preview = false, 
   const names = displayNames(data);
   const initials = [data.person1, data.person2].filter(Boolean).map((n) => n.trim()[0]?.toUpperCase()).join(' & ');
   const music = safeUrl(data.musicUrl);
-  const cover = safeUrl(data.coverPhoto);
+  // Cover: separate portrait / landscape versions; if only one is given it is used for both
+  const forcedOrientation = preview ? (previewOrientation || 'portrait') : null;
+  const orientation = useOrientation(forcedOrientation);
+  const photoL = safeUrl(data.coverPhoto) || safeUrl(data.coverPhotoPortrait);
+  const photoP = safeUrl(data.coverPhotoPortrait) || safeUrl(data.coverPhoto);
+  const isVideo = data.coverType === 'video';
+  const videoL = isVideo ? (safeUrl(data.coverVideo) || safeUrl(data.coverVideoPortrait)) : '';
+  const videoP = isVideo ? (safeUrl(data.coverVideoPortrait) || safeUrl(data.coverVideo)) : '';
+  const coverVideo = orientation ? (orientation === 'portrait' ? videoP : videoL) : '';
+  const cover = photoL; // used for share previews etc.
+  // Fit: 'auto' fills the screen when the shapes are close, otherwise shows the whole picture inside the frame
+  const heroRef = useRef(null);
+  const [heroShape, setHeroShape] = useState(null);
+  const [photoShape, setPhotoShape] = useState(null);
+  const [videoShape, setVideoShape] = useState(null);
+  useEffect(() => {
+    const el = heroRef.current; if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => { const r = el.getBoundingClientRect(); if (r.height) setHeroShape(r.width / r.height); });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const mediaShape = isVideo && coverVideo ? videoShape : photoShape;
+  const fitMode = data.coverFit || 'auto';
+  // auto: fill only when the shapes match almost exactly (≤ ~5% trimmed); otherwise show the complete picture
+  // Portrait screens: a wider-than-screen cover is shown a bit larger so it spreads toward the top and bottom
+  const spread = fitMode === 'auto' && orientation === 'portrait' && mediaShape && heroShape && mediaShape > heroShape * 1.05;
+  const coverWhole = fitMode === 'contain' || (fitMode === 'auto' && (
+    !mediaShape || !heroShape ? true : Math.abs(Math.log(mediaShape / heroShape)) > Math.log(1.05)
+  ));
+  const coverPos = `center ${data.coverPosition === 'top' ? '15%' : data.coverPosition === 'bottom' ? '85%' : '50%'}`;
+  const hasCover = !!(videoL || photoL);
   const gallery = (data.gallery || []).map(safeUrl).filter(Boolean);
   const events = (data.events || []).filter((e) => e && (e.title || e.venue));
   const journey = (data.journey || []).filter((j) => j && (j.title || j.text));
@@ -283,7 +364,7 @@ export default function InvitationView({ data: raw, slug = '', preview = false, 
   const waText = `Hi${data.rsvpName ? ' ' + data.rsvpName : ''}! I received the invitation for ${names}'s ${data.eventType || 'celebration'} and I'd love to attend. 🎉`;
 
   return (
-    <div className={`inv ${preview ? 'inv-preview' : ''}`} style={style} ref={rootRef}>
+    <div className={`inv ${preview ? 'inv-preview' : ''} ${forcedOrientation === 'landscape' ? 'land' : ''}`} style={style} ref={rootRef}>
       {/* ENVELOPE */}
       {!overlayGone && (
         <div className={`inv-envelope ${opened ? 'open' : ''}`}>
@@ -313,8 +394,19 @@ export default function InvitationView({ data: raw, slug = '', preview = false, 
       )}
 
       {/* HERO */}
-      <header data-sec="home" className={`inv-hero ${cover ? 'has-cover' : ''}`}>
-        {cover && <div className="inv-hero-img" style={{ backgroundImage: `url("${cover}")`, backgroundPosition: `center ${data.coverPosition === 'top' ? '15%' : data.coverPosition === 'bottom' ? '85%' : '50%'}` }} />}
+      <header ref={heroRef} data-sec="home" className={`inv-hero ${hasCover ? 'has-cover' : ''}`}>
+        {hasCover && coverWhole && (
+          isVideo && coverVideo
+            ? <CoverVideo src={coverVideo} backdrop />
+            : photoL
+              ? <CoverPicture forced={forcedOrientation} portrait={photoP} landscape={photoL} className="inv-hero-backdrop" />
+              : <div className="inv-hero-backdrop" aria-hidden="true" />
+        )}
+        {photoL && !(isVideo && coverVideo && videoShape) && (
+          <CoverPicture forced={forcedOrientation} portrait={photoP} landscape={photoL} onShape={setPhotoShape}
+            className={`inv-hero-media ${coverWhole ? 'whole' : 'fill'} ${coverWhole && spread ? 'spread' : ''}`} style={coverWhole ? undefined : { objectPosition: coverPos }} />
+        )}
+        {isVideo && <CoverVideo src={coverVideo} whole={coverWhole} spread={coverWhole && spread} position={coverPos} onShape={setVideoShape} />}
         <div className="inv-hero-shade" />
         {PETALS.map((left, i) => (
           <span key={i} className="inv-petal" style={{ left: `${left}%`, animationDelay: `${(i * 1.3) % 9}s`, animationDuration: `${9 + (i % 4) * 2}s` }} />

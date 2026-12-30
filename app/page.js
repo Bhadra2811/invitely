@@ -1,4 +1,5 @@
 import CreateForm from '@/components/CreateForm';
+import Logo from '@/components/Logo';
 import { SITE_NAME } from '@/lib/defaults';
 import { health } from '@/lib/store';
 
@@ -16,7 +17,7 @@ export default async function Home() {
       {h.ok && h.backend === 'local' && (
         <div className="setup-banner info">Running in <b>local mode</b> — invitations are saved in the <code>.data</code> folder on this computer. Add Supabase keys before deploying to Vercel.</div>
       )}
-      <nav className="home-nav"><span className="home-logo">{SITE_NAME}</span></nav>
+      <nav className="home-nav"><a href="/" className="home-logo"><Logo size={38} />{SITE_NAME}</a></nav>
 
       <section className="home-hero">
         <p className="home-eyebrow">Digital invitations · Free to create</p>

@@ -1,4 +1,4 @@
-import { api, checkToken, updateInvitation, updateOwnerEmail } from '@/lib/store';
+import { api, checkToken, updateInvitation, updateOwnerEmail, deleteInvitation, setWarned } from '@/lib/store';
 import { isEmail } from '@/lib/mail';
 
 export const runtime = 'nodejs';
@@ -17,7 +17,21 @@ export const PUT = api(async (req, { params }) => {
   }
   if (!data || typeof data !== 'object' || Array.isArray(data)) return Response.json({ error: 'Invalid data' }, { status: 400 });
   if (JSON.stringify(data).length > 150_000) return Response.json({ error: 'Too much content' }, { status: 413 });
-  if (!(await checkToken(slug, token))) return Response.json({ error: 'Invalid edit link' }, { status: 403 });
+  const row = await checkToken(slug, token);
+  if (!row) return Response.json({ error: 'Invalid edit link' }, { status: 403 });
   await updateInvitation(slug, data);
+  // New date or "keep forever" changed → a fresh deletion warning may be needed later
+  if (row.data?.date !== data.date || !!row.data?.keepForever !== !!data.keepForever) {
+    await setWarned(slug, false).catch(() => {});
+  }
+  return Response.json({ ok: true });
+});
+
+// "Delete this invitation" button in the editor
+export const DELETE = api(async (req, { params }) => {
+  const { slug } = await params;
+  const b = await req.json().catch(() => ({}));
+  if (!(await checkToken(slug, b.token))) return Response.json({ error: 'Invalid edit link' }, { status: 403 });
+  await deleteInvitation(slug);
   return Response.json({ ok: true });
 });

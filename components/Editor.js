@@ -2,9 +2,26 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import InvitationView from '@/components/InvitationView';
-import { THEMES, EVENT_TYPES, SITE_NAME, BLESSING_PRESETS, SCRIPT_FONTS, BODY_FONTS, COLOR_FIELDS, resolveColors } from '@/lib/defaults';
+import { THEMES, EVENT_TYPES, SITE_NAME, BLESSING_PRESETS, SCRIPT_FONTS, BODY_FONTS, COLOR_FIELDS, resolveColors, deleteOn, KEEP_DAYS } from '@/lib/defaults';
+import Logo from '@/components/Logo';
 import { displayNames, fmtDate } from '@/lib/format';
 import { inviteUrl } from '@/lib/urls';
+
+function xhrUpload(method, url, body, headers, onPct) {
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open(method, url);
+    Object.entries(headers || {}).forEach(([k, v]) => x.setRequestHeader(k, v));
+    x.upload.onprogress = (e) => { if (e.lengthComputable) onPct(Math.round((e.loaded / e.total) * 100)); };
+    x.onload = () => {
+      let j = {}; try { j = JSON.parse(x.responseText || '{}'); } catch {}
+      if (x.status >= 200 && x.status < 300) resolve(j);
+      else reject(new Error(j.error || j.message || `Upload failed (${x.status})`));
+    };
+    x.onerror = () => reject(new Error('Upload failed — check your internet connection'));
+    x.send(body);
+  });
+}
 
 async function compressImage(file, max = 1800, quality = 0.85) {
   if (!file.type.startsWith('image/') || file.type === 'image/gif') return file;
@@ -181,6 +198,8 @@ export default function Editor({ slug, token, initial, ownerEmail = '' }) {
   const [tab, setTab] = useState('edit');
   const [mode, setMode] = useState('design');
   const [busy, setBusy] = useState('');
+  const [videoPct, setVideoPct] = useState(null);
+  const [previewOrient, setPreviewOrient] = useState('portrait');
   const [origin, setOrigin] = useState('');
   const [copied, setCopied] = useState('');
   const first = useRef(true);
@@ -236,8 +255,8 @@ export default function Editor({ slug, token, initial, ownerEmail = '' }) {
   const ev = listOps('events', () => ({ title: 'New event', date: data.date, time: '', venue: '', address: '', mapLink: '' }));
   const jr = listOps('journey', () => ({ year: '', title: '', text: '', photo: '' }));
 
-  async function upload(file) {
-    const f = await compressImage(file);
+  async function upload(file, maxSide = 1800) {
+    const f = await compressImage(file, maxSide);
     const fd = new FormData();
     fd.append('slug', slug); fd.append('token', token); fd.append('file', f);
     const r = await fetch('/api/upload', { method: 'POST', body: fd });
@@ -245,10 +264,31 @@ export default function Editor({ slug, token, initial, ownerEmail = '' }) {
     if (!r.ok) throw new Error(j.error || `Upload failed (${r.status})`);
     return j.url;
   }
-  async function uploadTo(key, file, apply) {
+  async function uploadTo(key, file, apply, maxSide) {
     setBusy(key);
-    try { const url = await upload(file); apply(url); } catch (e) { alert(e.message); }
+    try { const url = await upload(file, maxSide); apply(url); } catch (e) { alert(e.message); }
     setBusy('');
+  }
+
+  // Videos: ask the server for a one-time upload URL, then send the file straight to storage (with progress)
+  async function uploadVideo(file, key = 'coverVideo') {
+    if (file.size > 50 * 1024 * 1024) { alert('This video is over 50 MB. Please trim it to a 10–20 second clip and try again.'); return; }
+    setVideoPct({ key, pct: 0 });
+    try {
+      const r = await fetch('/api/upload/sign', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ slug, token, type: file.type, size: file.size }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || 'Could not start upload');
+      let url;
+      if (j.direct) {
+        const fd = new FormData(); fd.append('slug', slug); fd.append('token', token); fd.append('file', file);
+        url = (await xhrUpload('POST', '/api/upload', fd, {}, (pct) => setVideoPct({ key, pct }))).url;
+      } else {
+        await xhrUpload('PUT', j.uploadUrl, file, { 'content-type': file.type, 'x-upsert': 'false' }, (pct) => setVideoPct({ key, pct }));
+        url = j.publicUrl;
+      }
+      setData((d) => ({ ...d, coverType: 'video', [key]: url }));
+    } catch (e) { alert(e.message); }
+    setVideoPct(null);
   }
 
   async function onGallery(e) {
@@ -269,6 +309,19 @@ export default function Editor({ slug, token, initial, ownerEmail = '' }) {
     return { ...d, gallery: g };
   });
 
+  async function deleteNow() {
+    const typed = prompt(`This permanently deletes the invitation, its photos, RSVPs and wishes.\n\nType DELETE to confirm:`);
+    if ((typed || '').trim().toUpperCase() !== 'DELETE') return;
+    const r = await fetch(`/api/invitations/${slug}`, { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { alert(j.error || 'Could not delete'); return; }
+    try {
+      const list = JSON.parse(localStorage.getItem('my-invites') || '[]').filter((x) => x.slug !== slug);
+      localStorage.setItem('my-invites', JSON.stringify(list));
+    } catch {}
+    window.location.href = '/';
+  }
+
   async function copy(text, which) {
     try { await navigator.clipboard.writeText(text); setCopied(which); setTimeout(() => setCopied(''), 1800); }
     catch { prompt('Copy this link:', text); }
@@ -284,7 +337,7 @@ export default function Editor({ slug, token, initial, ownerEmail = '' }) {
   return (
     <div className="ed">
       <header className="ed-top">
-        <a href="/" className="ed-logo">{SITE_NAME}</a>
+        <a href="/" className="ed-logo"><Logo size={28} />{SITE_NAME}</a>
         <span className={`ed-status ${status}`} title={saveErr}>{statusLabel}</span>
         <div className="ed-top-actions">
           <a className="btn btn-ghost" href={publicUrl || `/${slug}`} target="_blank" rel="noopener noreferrer">Open</a>
@@ -387,17 +440,67 @@ export default function Editor({ slug, token, initial, ownerEmail = '' }) {
                 <span className="ed-hint">Used for the countdown and the top of the invitation.</span>
               </Section>
 
-              <Section title="🖼 Cover photo">
-                <PhotoPicker value={data.coverPhoto} busy={busy === 'cover'} label="Upload cover photo"
-                  onUpload={(f) => uploadTo('cover', f, (u) => set('coverPhoto', u))} onClear={() => set('coverPhoto', '')} />
-                {data.coverPhoto && (
-                  <Field label="Keep this part of the photo in view" hint="Use “Top” if heads are being cut off.">
-                    <div className="ed-seg">
-                      {[['top', 'Top'], ['center', 'Middle'], ['bottom', 'Bottom']].map(([v, l]) => (
-                        <button key={v} type="button" className={(data.coverPosition || 'center') === v ? 'on' : ''} onClick={() => set('coverPosition', v)}>{l}</button>
-                      ))}
+              <Section title="🖼 Cover (photo or video)" defaultOpen>
+                <div className="ed-seg two">
+                  {[['photo', '🖼 Photo'], ['video', '🎬 Video']].map(([v, l]) => (
+                    <button key={v} type="button" className={(data.coverType || 'photo') === v ? 'on' : ''} onClick={() => set('coverType', v)}>{l}</button>
+                  ))}
+                </div>
+                <span className="ed-hint">Add one for each way guests hold their phone. If you add only one, it's used for both.</span>
+
+                <div className="ed-slots">
+                  {[
+                    ['Portrait', '📱 Phone held upright', '1080 × 1920', 'coverPhotoPortrait', 'coverVideoPortrait'],
+                    ['Landscape', '💻 Laptop or phone sideways', '1920 × 1080', 'coverPhoto', 'coverVideo'],
+                  ].map(([name, desc, size, photoKey, videoKey]) => (
+                    <div key={name} className="ed-slot">
+                      <div className="ed-slot-head"><b>{name} <span className="ed-size">({size})</span></b><small>{desc}</small></div>
+                      {data.coverType === 'video' && (
+                        <>
+                          {data[videoKey] && <video src={data[videoKey]} muted loop autoPlay playsInline className={`ed-video-prev ${name === 'Portrait' ? 'tall' : ''}`} />}
+                          <label className={`ed-upload small ${videoPct ? 'busy' : ''}`}>
+                            {videoPct?.key === videoKey ? `Uploading… ${videoPct.pct}%` : data[videoKey] ? 'Change video' : `+ ${name} video (${size}, MP4 up to 50 MB)`}
+                            <input type="file" accept="video/mp4,video/webm,video/quicktime" hidden disabled={!!videoPct}
+                              onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) uploadVideo(f, videoKey); }} />
+                            {videoPct?.key === videoKey && <span className="ed-progress"><i style={{ width: `${videoPct.pct}%` }} /></span>}
+                          </label>
+                          {data[videoKey] && <button className="linkbtn danger" onClick={() => set(videoKey, '')}>Remove video</button>}
+                        </>
+                      )}
+                      <PhotoPicker value={data[photoKey]} busy={busy === photoKey}
+                        label={data.coverType === 'video' ? `${name} photo, shown while video loads (${size})` : `${name} photo (${size})`}
+                        onUpload={(f) => uploadTo(photoKey, f, (u) => set(photoKey, u), 2200)} onClear={() => set(photoKey, '')} />
                     </div>
-                  </Field>
+                  ))}
+                </div>
+                {data.coverType === 'video' && <span className="ed-hint">Videos: 10–20 seconds works best. They play silently on loop — your music still plays on top.</span>}
+
+                {(data.coverPhoto || data.coverPhotoPortrait || data.coverVideo || data.coverVideoPortrait) && (
+                  <>
+                    <Field label="How should it fit the screen?">
+                      <div className="ed-seg">
+                        {[['auto', 'Auto ✓'], ['cover', 'Fill screen'], ['contain', 'Show all']].map(([v, l]) => (
+                          <button key={v} type="button" className={(data.coverFit || 'auto') === v ? 'on' : ''} onClick={() => set('coverFit', v)}>{l}</button>
+                        ))}
+                      </div>
+                    </Field>
+                    <span className="ed-hint">
+                      {{
+                        auto: 'Recommended. Always shows the complete photo/video inside the frame. If its shape matches the screen it fills it edge to edge; otherwise a soft blurred copy fills the space around it.',
+                        cover: 'Always covers the whole screen with no border. If the shape doesn’t match the screen, the top/bottom or sides get trimmed.',
+                        contain: 'Always shows the entire photo/video with a soft blurred border, even when it could fill the screen.',
+                      }[data.coverFit || 'auto']}
+                    </span>
+                    {data.coverFit === 'cover' && (
+                      <Field label="Keep this part in view" hint="Use “Top” if heads are being cut off.">
+                        <div className="ed-seg">
+                          {[['top', 'Top'], ['center', 'Middle'], ['bottom', 'Bottom']].map(([v, l]) => (
+                            <button key={v} type="button" className={(data.coverPosition || 'center') === v ? 'on' : ''} onClick={() => set('coverPosition', v)}>{l}</button>
+                          ))}
+                        </div>
+                      </Field>
+                    )}
+                  </>
                 )}
               </Section>
 
@@ -418,7 +521,7 @@ export default function Editor({ slug, token, initial, ownerEmail = '' }) {
                 {[1, 2].filter((n) => n === 1 || data.person2).map((n) => (
                   <div key={n} className="ed-event">
                     <div className="ed-event-head"><b>{data[`person${n}`] || `Person ${n}`}</b></div>
-                    <PhotoPicker round value={data[`person${n}Photo`]} busy={busy === `p${n}`} label="Photo"
+                    <PhotoPicker round value={data[`person${n}Photo`]} busy={busy === `p${n}`} label="Photo (square, 800 × 800)"
                       onUpload={(f) => uploadTo(`p${n}`, f, (u) => set(`person${n}Photo`, u))} onClear={() => set(`person${n}Photo`, '')} />
                     <Field label="Role"><input value={data[`person${n}Role`]} onChange={(e) => set(`person${n}Role`, e.target.value)} placeholder={n === 1 ? 'The Groom' : 'The Bride'} /></Field>
                     <Field label="Parents / family"><input value={data[`person${n}Parents`]} onChange={(e) => set(`person${n}Parents`, e.target.value)} placeholder={n === 1 ? 'Son of Mr. Faisal & Mrs. Ayisha' : 'Daughter of Mr. Azeez & Mrs. Subaidha'} /></Field>
@@ -444,7 +547,7 @@ export default function Editor({ slug, token, initial, ownerEmail = '' }) {
                       <Field label="Title"><input value={j.title} onChange={(e) => jr.set(i, 'title', e.target.value)} placeholder="Engagement" /></Field>
                     </div>
                     <Field label="Text"><textarea rows={2} value={j.text} onChange={(e) => jr.set(i, 'text', e.target.value)} /></Field>
-                    <PhotoPicker value={j.photo} busy={busy === `j${i}`} label="Photo"
+                    <PhotoPicker value={j.photo} busy={busy === `j${i}`} label="Photo (1200 × 900)"
                       onUpload={(f) => uploadTo(`j${i}`, f, (u) => jr.set(i, 'photo', u))} onClear={() => jr.set(i, 'photo', '')} />
                   </div>
                 ))}
@@ -492,7 +595,7 @@ export default function Editor({ slug, token, initial, ownerEmail = '' }) {
                   ))}
                 </div>
                 <label className="ed-upload">
-                  {busy === 'gallery' ? 'Uploading…' : '+ Add photos'}
+                  {busy === 'gallery' ? 'Uploading…' : '+ Add photos (any shape, up to 20 at once)'}
                   <input type="file" accept="image/*" multiple onChange={onGallery} disabled={!!busy} hidden />
                 </label>
               </Section>
@@ -522,12 +625,24 @@ export default function Editor({ slug, token, initial, ownerEmail = '' }) {
                 {data.wishesEnabled && <Field label="Section title"><input value={data.wishesTitle} onChange={(e) => set('wishesTitle', e.target.value)} /></Field>}
               </Section>
 
+              <Section title="🗓 How long it stays online" defaultOpen>
+                <Toggle checked={data.keepForever} onChange={(v) => set('keepForever', v)} label="Keep online forever" hint={`Otherwise it's deleted ${KEEP_DAYS} days after the main date`} />
+                <p className={`ed-expiry ${data.keepForever ? 'keep' : ''}`}>
+                  {data.keepForever
+                    ? '✓ This invitation will stay online.'
+                    : deleteOn(data)
+                      ? <>Will be deleted on <b>{fmtDate(deleteOn(data))}</b>, with its photos, RSVPs and wishes. We'll email you 3 days before.</>
+                      : 'Set the main date to see when it will be deleted.'}
+                </p>
+                <button className="btn btn-danger full" onClick={deleteNow}>Delete this invitation now</button>
+              </Section>
+
               <Section title="🎵 Music & closing">
                 <Field label="Background music" hint="Upload an MP3 (max 4 MB) or paste a direct .mp3 link.">
                   <input value={data.musicUrl} onChange={(e) => set('musicUrl', e.target.value)} placeholder="https://…/song.mp3" />
                 </Field>
                 <label className="ed-upload">
-                  {busy === 'music' ? 'Uploading…' : '+ Upload MP3'}
+                  {busy === 'music' ? 'Uploading…' : '+ Upload MP3 (up to 4 MB)'}
                   <input type="file" accept="audio/*" hidden disabled={!!busy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) uploadTo('music', f, (u) => set('musicUrl', u)); }} />
                 </label>
                 <Field label="Thank-you message"><textarea rows={2} value={data.closing} onChange={(e) => set('closing', e.target.value)} /></Field>
@@ -538,9 +653,13 @@ export default function Editor({ slug, token, initial, ownerEmail = '' }) {
         </aside>
 
         <section className="ed-preview">
-          <div className="ed-phone">
+          <div className="ed-orient">
+            <button className={previewOrient === 'portrait' ? 'on' : ''} onClick={() => setPreviewOrient('portrait')}>📱 Portrait</button>
+            <button className={previewOrient === 'landscape' ? 'on' : ''} onClick={() => setPreviewOrient('landscape')}>⟲ Landscape</button>
+          </div>
+          <div className={`ed-phone ${previewOrient === 'landscape' ? 'land' : ''}`}>
             <div className="ed-phone-screen">
-              <InvitationView data={data} slug={slug} preview />
+              <InvitationView data={data} slug={slug} preview previewOrientation={previewOrient} />
             </div>
           </div>
         </section>
