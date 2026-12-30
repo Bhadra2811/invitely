@@ -11,8 +11,9 @@ export async function generateMetadata({ params }) {
   const row = await getInvitation(slug);
   if (!row) return { title: 'Invitation not found' };
   const d = row.data || {};
-  const title = `${displayNames(d)} — ${d.tagline || d.eventType || 'Invitation'}`;
-  const description = `You're invited to the ${d.eventType || 'celebration'} · ${fmtDate(d.date)}`;
+  const occasion = (d.eventLabel || '').trim() || d.eventType || 'celebration';
+  const title = (d.eventLabel || '').trim() && !d.person2 ? `${d.person1}'s ${occasion}` : `${displayNames(d)} — ${d.tagline || occasion}`;
+  const description = `You're invited to the ${occasion} · ${fmtDate(d.date)}`;
   const cover = safeUrl(d.coverPhoto);
   return {
     title,

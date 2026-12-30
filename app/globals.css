@@ -167,7 +167,7 @@ input, textarea, select { font: inherit; }
 .inv-rsvp { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 22px; }
 
 .inv-closing { text-align: center; padding: 70px 20px 50px; background: var(--soft); }
-.inv-closing-text { font-size: 20px; font-style: italic; margin: 0; }
+.inv-closing-text { font-size: 20px; font-style: italic; margin: 0; white-space: pre-line; }
 .inv-closing-names { font-size: 54px; margin: 6px 0; color: var(--accent); }
 .inv-hashtag { letter-spacing: .15em; margin: 6px 0 0; color: var(--muted); }
 .inv-made { display: inline-block; margin-top: 34px; font-family: var(--font-sans), system-ui, sans-serif; font-size: 12px; color: var(--muted); text-decoration: none; border-bottom: 1px dotted var(--muted); }

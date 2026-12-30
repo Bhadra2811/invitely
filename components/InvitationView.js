@@ -270,6 +270,7 @@ export default function InvitationView({ data: raw, slug = '', preview = false, 
   const rootRef = useRef(null);
 
   const names = displayNames(data);
+  const occasion = (data.eventLabel || '').trim() || data.eventType || 'Celebration';
   const initials = [data.person1, data.person2].filter(Boolean).map((n) => n.trim()[0]?.toUpperCase()).join(' & ');
   const music = safeUrl(data.musicUrl);
   // Cover: separate portrait / landscape versions; if only one is given it is used for both
@@ -361,7 +362,7 @@ export default function InvitationView({ data: raw, slug = '', preview = false, 
     rootRef.current?.querySelector(`[data-sec="${id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
-  const waText = `Hi${data.rsvpName ? ' ' + data.rsvpName : ''}! I received the invitation for ${names}'s ${data.eventType || 'celebration'} and I'd love to attend. 🎉`;
+  const waText = `Hi${data.rsvpName ? ' ' + data.rsvpName : ''}! I received the invitation for ${names}'s ${occasion} and I'd love to attend. 🎉`;
 
   return (
     <div className={`inv ${preview ? 'inv-preview' : ''} ${forcedOrientation === 'landscape' ? 'land' : ''}`} style={style} ref={rootRef}>
@@ -371,7 +372,7 @@ export default function InvitationView({ data: raw, slug = '', preview = false, 
           <div className="inv-env-inner">
             {data.opening && <p className="inv-opening">{data.opening}</p>}
             <div className="inv-monogram">{initials}</div>
-            <p className="inv-env-small">{(data.eventType || 'Celebration').toUpperCase()} INVITATION</p>
+            <p className="inv-env-small">{occasion.toUpperCase()} INVITATION</p>
             <h1 className="inv-script inv-env-names">{names}</h1>
             <Ornament />
             {music ? (
@@ -414,7 +415,7 @@ export default function InvitationView({ data: raw, slug = '', preview = false, 
         <div className="inv-hero-content">
           {data.opening && <p className="inv-opening">{data.opening}</p>}
           {data.openingTranslation && <p className="inv-opening-tr">{data.openingTranslation}</p>}
-          <p className="inv-eyebrow">{data.eventType}</p>
+          <p className="inv-eyebrow">{occasion}</p>
           <h1 className="inv-script inv-names">
             {data.person1}
             {data.person2 && <><span className="inv-amp">&amp;</span>{data.person2}</>}
@@ -437,7 +438,7 @@ export default function InvitationView({ data: raw, slug = '', preview = false, 
 
       {/* INVITATION + COUNTDOWN */}
       <section data-sec="invitation" className="inv-section reveal">
-        <Title sub="You are invited">{data.eventType} Invitation</Title>
+        <Title sub="You are invited">{occasion} Invitation</Title>
         {data.intro && <p className="inv-intro">{data.intro}</p>}
         <p className="inv-bigdate">{fmtDate(data.date)}</p>
         {data.time && <p className="inv-muted">{fmtTime(data.time)} onwards</p>}

@@ -424,6 +424,9 @@ export default function Editor({ slug, token, initial, ownerEmail = '' }) {
                     {[...EVENT_TYPES, ...(EVENT_TYPES.includes(data.eventType) ? [] : [data.eventType])].map((x) => <option key={x}>{x}</option>)}
                   </select>
                 </Field>
+                <Field label="Name of the occasion (optional)" hint="Shown on the invitation instead of the type above — e.g. Chanthamcharthal, Mehendi, Haldi, Baptism.">
+                  <input value={data.eventLabel || ''} maxLength={40} onChange={(e) => set('eventLabel', e.target.value)} placeholder={data.eventType} />
+                </Field>
                 <div className="ed-row">
                   <Field label="Name 1"><input value={data.person1} maxLength={40} onChange={(e) => set('person1', e.target.value)} /></Field>
                   <Field label="Name 2" hint="Empty for birthdays etc."><input value={data.person2} maxLength={40} onChange={(e) => set('person2', e.target.value)} /></Field>
